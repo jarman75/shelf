@@ -1,3 +1,6 @@
+import json
+import os
+
 from tests.support import ShelfTestCase
 
 
@@ -137,13 +140,94 @@ class ImportCommandTest(ShelfTestCase):
         result = self.shelf("import", csv_file)
 
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, "Imported 2 books, skipped 2 duplicates\n")
+        self.assertEqual(
+            result.stdout,
+            "Imported 2 books, skipped 2 duplicates\n"
+            "  row 2: Dune by Frank Herbert (already on shelf)\n"
+            "  row 4: Piranesi by Susanna Clarke (repeated in file)\n",
+        )
         listed = self.shelf("list")
         self.assertEqual(listed.stdout.splitlines(), [
             "#1 [reading] Dune by Frank Herbert",
             "#2 [to-read] Piranesi by Susanna Clarke",
             "#3 [to-read] The Fifth Season by N. K. Jemisin",
         ])
+
+    def test_import_skips_an_existing_duplicate_without_changing_its_record(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        self.shelf("start", "1")
+        self.shelf("finish", "1")
+        before = json.loads(self.shelf_path.read_text(encoding="utf-8"))[0]
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\nPiranesi,Susanna Clarke\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "Imported 1 book, skipped 1 duplicate\n"
+            "  row 2: Dune by Frank Herbert (already on shelf)\n",
+        )
+        after = json.loads(self.shelf_path.read_text(encoding="utf-8"))
+        self.assertEqual(after[0], before)
+        self.assertEqual(after[1]["id"], 2)
+        self.assertEqual(after[1]["title"], "Piranesi")
+        self.assertEqual(after[1]["author"], "Susanna Clarke")
+        self.assertEqual(after[1]["status"], "to-read")
+
+    def test_import_skips_a_duplicate_row_repeated_later_in_the_csv(self):
+        csv_file = self.write_csv(
+            "title,author\n"
+            "Piranesi,Susanna Clarke\n"
+            "The Fifth Season,N. K. Jemisin\n"
+            "Piranesi,Susanna Clarke\n"
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "Imported 2 books, skipped 1 duplicate\n"
+            "  row 4: Piranesi by Susanna Clarke (repeated in file)\n",
+        )
+        records = json.loads(self.shelf_path.read_text(encoding="utf-8"))
+        self.assertEqual(
+            [(record["id"], record["title"], record["author"]) for record in records],
+            [
+                (1, "Piranesi", "Susanna Clarke"),
+                (2, "The Fifth Season", "N. K. Jemisin"),
+            ],
+        )
+
+    def test_import_treats_only_exact_title_and_author_matches_as_duplicates(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        csv_file = self.write_csv(
+            "title,author\n"
+            "dune,Frank Herbert\n"
+            "Dune,frank herbert\n"
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Imported 2 books, skipped 0 duplicates\n")
+
+    def test_reimporting_only_duplicates_does_not_rewrite_the_shelf(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        os.utime(self.shelf_path, (1_000_000_000, 1_000_000_000))
+        before = self.shelf_path.stat().st_mtime_ns
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(
+            result.stdout,
+            "Imported 0 books, skipped 1 duplicate\n"
+            "  row 2: Dune by Frank Herbert (already on shelf)\n",
+        )
+        self.assertEqual(self.shelf_path.stat().st_mtime_ns, before)
 
     def test_import_requires_title_and_author_columns(self):
         csv_file = self.write_csv("name,year\nDune,1965\n")

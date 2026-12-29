@@ -1,6 +1,6 @@
 # Plan: `python -m shelf import FILE`
 
-Status: Task 1 finished; Task 2 not started separately.
+Status: Tasks 1 and 2 finished.
 
 ## Context
 
@@ -41,11 +41,9 @@ Other options considered:
 - [x] Run `python -m unittest`: 23 tests, OK.
 - [x] Commit: `2667220 Import books from a CSV file` (branch `feat/import-books`).
 
-### Task 2 — Handle exact title + author duplicates — NOT STARTED AS A SEPARATE TASK
+### Task 2 — Handle exact title + author duplicates — FINISHED
 
-Not implemented separately because the user asked to implement only Task 1. The chosen Option 1 behavior (skip duplicates, preserve existing records, count skipped rows) is already present in the Task 1 implementation.
-
-Remaining work if split out as its own follow-up:
-
-- [ ] Review the duplicate path against the Option 1 decision and add any extra duplicate-specific reporting or diagnostics desired.
-- [ ] Ensure dedicated tests cover duplicates against existing shelf books and duplicates later in the same CSV, including unchanged existing id/status/timestamps. (Current tests already cover existing and repeated CSV duplicates; add more if Task 2 needs explicit coverage.)
+- [x] Review the duplicate path against the Option 1 decision and add duplicate-specific reporting: after the summary line, list each skipped row as `row N: TITLE by AUTHOR (already on shelf|repeated in file)`.
+- [x] Add dedicated tests for duplicates against existing shelf books and duplicates later in the same CSV, including unchanged existing id/status/added_at/finished_at.
+- [x] Add tests pinning exact, case-sensitive title+author matching and confirming an all-duplicate re-import does not rewrite the shelf file.
+- [x] Run `python -m unittest`: 27 tests, OK.

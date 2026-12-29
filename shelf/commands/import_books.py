@@ -16,7 +16,7 @@ def register(subparsers) -> None:
     parser.set_defaults(handler=run)
 
 
-def read_rows(path: Path) -> list[tuple[str, str]]:
+def read_rows(path: Path) -> list[tuple[int, str, str]]:
     try:
         with path.open(newline="", encoding="utf-8") as file:
             rows = list(csv.reader(file))
@@ -34,27 +34,29 @@ def read_rows(path: Path) -> list[tuple[str, str]]:
     title_index = header.index("title")
     author_index = header.index("author")
 
-    books: list[tuple[str, str]] = []
+    books: list[tuple[int, str, str]] = []
     for number, row in enumerate(rows[1:], start=2):
         if not row or all(not cell.strip() for cell in row):
             continue
         if len(row) <= max(title_index, author_index):
             raise ShelfError(f"{path} row {number}: expected a title and an author")
-        books.append((row[title_index], row[author_index]))
+        books.append((number, row[title_index], row[author_index]))
     return books
 
 
 def run(args: argparse.Namespace, store: Store) -> int:
     rows = read_rows(args.file)
     books = store.load()
-    seen = {(book.title, book.author) for book in books}
+    on_shelf = {(book.title, book.author) for book in books}
+    seen = set(on_shelf)
     next_id = max((book.id for book in books), default=0) + 1
     imported = 0
-    skipped = 0
+    skipped: list[tuple[int, str, str, str]] = []
 
-    for title, author in rows:
+    for number, title, author in rows:
         if (title, author) in seen:
-            skipped += 1
+            reason = "already on shelf" if (title, author) in on_shelf else "repeated in file"
+            skipped.append((number, title, author, reason))
             continue
         seen.add((title, author))
         books.append(Book(id=next_id, title=title, author=author))
@@ -64,6 +66,8 @@ def run(args: argparse.Namespace, store: Store) -> int:
     if imported:
         store.save(books)
     imported_label = "book" if imported == 1 else "books"
-    skipped_label = "duplicate" if skipped == 1 else "duplicates"
-    print(f"Imported {imported} {imported_label}, skipped {skipped} {skipped_label}")
+    skipped_label = "duplicate" if len(skipped) == 1 else "duplicates"
+    print(f"Imported {imported} {imported_label}, skipped {len(skipped)} {skipped_label}")
+    for number, title, author, reason in skipped:
+        print(f"  row {number}: {title} by {author} ({reason})")
     return 0
