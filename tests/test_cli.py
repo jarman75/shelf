@@ -103,6 +103,78 @@ class StartAndFinishCommandTest(ShelfTestCase):
         self.assertEqual(result.stderr, "shelf: error: no book with id 42\n")
 
 
+class ImportCommandTest(ShelfTestCase):
+    def write_csv(self, text: str) -> str:
+        (self.home / "import.csv").write_text(text, encoding="utf-8")
+        return "import.csv"
+
+    def test_import_adds_new_books_using_the_csv_header(self):
+        csv_file = self.write_csv(
+            'title,author\nPiranesi,Susanna Clarke\n"I, Robot",Isaac Asimov\n'
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Imported 2 books, skipped 0 duplicates\n")
+        listed = self.shelf("list")
+        self.assertEqual(listed.stdout.splitlines(), [
+            "#1 [to-read] Piranesi by Susanna Clarke",
+            "#2 [to-read] I, Robot by Isaac Asimov",
+        ])
+
+    def test_import_skips_books_already_on_the_shelf_and_repeated_csv_rows(self):
+        self.shelf("add", "Dune", "Frank Herbert")
+        self.shelf("start", "1")
+        csv_file = self.write_csv(
+            "title,author\n"
+            "Dune,Frank Herbert\n"
+            "Piranesi,Susanna Clarke\n"
+            "Piranesi,Susanna Clarke\n"
+            "The Fifth Season,N. K. Jemisin\n"
+        )
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout, "Imported 2 books, skipped 2 duplicates\n")
+        listed = self.shelf("list")
+        self.assertEqual(listed.stdout.splitlines(), [
+            "#1 [reading] Dune by Frank Herbert",
+            "#2 [to-read] Piranesi by Susanna Clarke",
+            "#3 [to-read] The Fifth Season by N. K. Jemisin",
+        ])
+
+    def test_import_requires_title_and_author_columns(self):
+        csv_file = self.write_csv("name,year\nDune,1965\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stderr,
+            "shelf: error: import.csv must have a header with title and author columns\n",
+        )
+
+    def test_import_rejects_a_malformed_row_without_saving_earlier_rows(self):
+        csv_file = self.write_csv("title,author\nDune,Frank Herbert\nKindred\n")
+
+        result = self.shelf("import", csv_file)
+
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(
+            result.stderr,
+            "shelf: error: import.csv row 3: expected a title and an author\n",
+        )
+        self.assertFalse(self.shelf_path.exists())
+
+    def test_import_reports_a_missing_file(self):
+        result = self.shelf("import", "missing.csv")
+
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("shelf: error: cannot read missing.csv:", result.stderr)
+
+
 class UsageTest(ShelfTestCase):
     def test_a_missing_command_is_a_usage_error(self):
         result = self.shelf()
