@@ -2,6 +2,33 @@ from tests.support import ShelfTestCase
 
 
 class AddCommandTest(ShelfTestCase):
+    def test_add_rejects_empty_title(self):
+        result = self.shelf("add", "", "Frank Herbert")
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("usage: shelf add", result.stderr)
+        self.assertEqual(result.stderr.splitlines()[-1], "shelf add: error: title must not be empty")
+        self.assertFalse(self.shelf_path.exists())
+
+    def test_add_rejects_whitespace_only_title(self):
+        result = self.shelf("add", " \t ", "Frank Herbert")
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("usage: shelf add", result.stderr)
+        self.assertEqual(result.stderr.splitlines()[-1], "shelf add: error: title must not be empty")
+        self.assertFalse(self.shelf_path.exists())
+
+    def test_add_rejects_unknown_status(self):
+        result = self.shelf("add", "Dune", "Frank Herbert", "--status", "finished")
+
+        self.assertEqual(result.returncode, 2, result.stdout + result.stderr)
+        self.assertIn("usage: shelf add", result.stderr)
+        self.assertEqual(
+            result.stderr.splitlines()[-1],
+            "shelf add: error: unknown status 'finished' (use to-read, reading or done)",
+        )
+        self.assertFalse(self.shelf_path.exists())
+
     def test_add_prints_the_new_book(self):
         result = self.shelf("add", "Dune", "Frank Herbert")
 
