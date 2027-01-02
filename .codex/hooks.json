@@ -1,0 +1,20 @@
+{
+  "hooks": {
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$(git rev-parse --show-toplevel)/scripts/stop_gate.py\"",
+            "timeout": 120
+          },
+          {
+            "type": "command",
+            "command": "python \"$(git rev-parse --show-toplevel)/scripts/team_rule.py\"",
+            "timeout": 30
+          }
+        ]
+      }
+    ]
+  }
+}
